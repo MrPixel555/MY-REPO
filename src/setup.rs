@@ -161,7 +161,7 @@ fn prompt_secure(prompt: &str) -> Result<String, String> {
         "$ErrorActionPreference='Stop'; $s=Read-Host '{}' -AsSecureString; $b=[Runtime.InteropServices.Marshal]::SecureStringToBSTR($s); try {{ $p=[Runtime.InteropServices.Marshal]::PtrToStringBSTR($b); [Console]::Out.Write(([BitConverter]::ToString([Text.Encoding]::UTF8.GetBytes($p))).Replace('-', '')) }} finally {{ [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($b) }}",
         escaped
     );
-    let mut child = Command::new("powershell.exe")
+    let child = Command::new("powershell.exe")
         .arg("-NoLogo")
         .arg("-NoProfile")
         .arg("-Command")

@@ -188,3 +188,8 @@
 - Subsequent One-click Enable runs reuse the recorded account and do not create another one.
 - The account remains visible in Windows sign-in and account-management interfaces; no hidden-account behavior was added.
 - Source-only package; compilation and runtime validation are still required on Windows.
+
+## 0.3.1 CI follow-up
+
+- Fixed Clippy's `unused_mut` warning in the secure password prompt.
+- Replaced iterator `format!` collection in SHA-256 hex encoding with `fmt::Write`.

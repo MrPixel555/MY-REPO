@@ -302,7 +302,13 @@ pub fn sha256_hex(data: &[u8]) -> Option<String> {
         if rc != 0 {
             return None;
         }
-        Some(out.iter().map(|b| format!("{b:02x}")).collect())
+        const HEX: &[u8; 16] = b"0123456789abcdef";
+        let mut hex = String::with_capacity(out.len() * 2);
+        for byte in out {
+            hex.push(HEX[(byte >> 4) as usize] as char);
+            hex.push(HEX[(byte & 0x0f) as usize] as char);
+        }
+        Some(hex)
     }
 }
 
