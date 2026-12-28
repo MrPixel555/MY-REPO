@@ -1,0 +1,72 @@
+name: Build Windows x64
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, master]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-windows-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Install Rust 1.82
+        shell: pwsh
+        run: |
+          rustup toolchain install 1.82.0 --profile minimal
+          rustup default 1.82.0
+          rustup component add rustfmt clippy
+
+      - name: Format check
+        run: cargo fmt --check
+        shell: pwsh
+
+      - name: Clippy
+        run: cargo clippy --locked --all-targets -- -D warnings
+        shell: pwsh
+
+      - name: Tests
+        run: cargo test --locked --all-targets
+        shell: pwsh
+
+      - name: Build release executable
+        run: cargo build --release --locked --bin rdpmulti
+        shell: pwsh
+
+      - name: Package artifacts
+        shell: pwsh
+        env:
+          SHORT_SHA: ${{ github.sha }}
+        run: |
+          $name = "rdpmulti-win-x64-$($env:SHORT_SHA.Substring(0, 12))"
+          New-Item -ItemType Directory -Force -Path dist/$name | Out-Null
+          Copy-Item target/release/rdpmulti.exe dist/$name/rdpmulti.exe
+          Copy-Item README.md, README.zh-CN.md, CHANGELOG.md, DISCLAIMER.md, LICENSE dist/$name
+          $zip = "dist/$name.zip"
+          Compress-Archive -Path "dist/$name/*" -DestinationPath $zip
+          Copy-Item target/release/rdpmulti.exe "dist/rdpmulti.exe"
+          $exeHash = (Get-FileHash dist/rdpmulti.exe -Algorithm SHA256).Hash.ToLower()
+          $zipHash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower()
+          @("$exeHash  rdpmulti.exe", "$zipHash  $name.zip") | Set-Content dist/SHA256SUMS.txt -Encoding ascii
+
+      - name: Upload downloadable build
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: rdpmulti-windows-x64-${{ github.sha }}
+          path: |
+            dist/rdpmulti.exe
+            dist/*.zip
+            dist/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 14

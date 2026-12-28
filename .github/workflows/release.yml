@@ -1,0 +1,112 @@
+name: release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  msrv:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: 校验最低 Rust 版本
+        shell: pwsh
+        run: |
+          rustup toolchain install 1.82.0 --profile minimal
+          cargo +1.82.0 check --locked --all-targets
+
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: 校验 tag 与版本
+        shell: pwsh
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          if ($env:TAG -notmatch '^v\d+\.\d+\.\d+$') {
+            throw "非法 tag：$env:TAG（只接受 vX.Y.Z）"
+          }
+          $version = (Select-String -Path Cargo.toml -Pattern '^version\s*=\s*"([^"]+)"').Matches[0].Groups[1].Value
+          if ($env:TAG -ne "v$version") {
+            throw "tag $env:TAG 与 Cargo.toml 版本 $version 不一致"
+          }
+
+      - name: 质量门禁
+        run: |
+          cargo fmt --check
+          cargo clippy --locked --all-targets -- -D warnings
+          cargo test --locked --all-targets
+        shell: pwsh
+
+      - name: 构建
+        run: cargo build --release --locked --bin rdpmulti
+        shell: pwsh
+
+      - name: 打包
+        shell: pwsh
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          $name = "rdpmulti-$env:TAG-win-x64"
+          $stage = "dist/$name"
+          New-Item -ItemType Directory -Force -Path $stage | Out-Null
+          Copy-Item target/release/rdpmulti.exe $stage
+          Copy-Item README.md, README.zh-CN.md, CHANGELOG.md, DISCLAIMER.md, LICENSE $stage
+          Copy-Item docs "$stage/docs" -Recurse
+          $zip = "dist/$name.zip"
+          Compress-Archive -Path "$stage/*" -DestinationPath $zip
+          Copy-Item target/release/rdpmulti.exe "dist/$name.exe"
+          $exeHash = (Get-FileHash "dist/$name.exe" -Algorithm SHA256).Hash.ToLower()
+          $zipHash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower()
+          @(
+            "$exeHash  $name.exe",
+            "$zipHash  $name.zip"
+          ) | Set-Content -Path dist/SHA256SUMS.txt -Encoding ascii
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: release-assets
+          path: |
+            dist/*.zip
+            dist/*.exe
+            dist/SHA256SUMS.txt
+
+  publish:
+    needs: build
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: release-assets
+          path: dist
+
+      - name: 发布
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          gh release create $env:TAG `
+            --repo $env:REPO `
+            "dist/rdpmulti-$env:TAG-win-x64.exe" `
+            "dist/rdpmulti-$env:TAG-win-x64.zip" `
+            dist/SHA256SUMS.txt `
+            --title "rdpmulti $env:TAG" `
+            --generate-notes
