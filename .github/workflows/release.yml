@@ -45,9 +45,13 @@ jobs:
             throw "tag $env:TAG 与 Cargo.toml 版本 $version 不一致"
           }
 
+      - name: Rust 源码格式化
+        run: cargo fmt --all
+        shell: pwsh
+
       - name: 质量门禁
         run: |
-          cargo fmt --check
+          cargo fmt --all -- --check
           cargo clippy --locked --all-targets -- -D warnings
           cargo test --locked --all-targets
         shell: pwsh

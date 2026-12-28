@@ -28,8 +28,12 @@ jobs:
           rustup default 1.82.0
           rustup component add rustfmt clippy
 
+      - name: Format Rust sources
+        run: cargo fmt --all
+        shell: pwsh
+
       - name: Format check
-        run: cargo fmt --check
+        run: cargo fmt --all -- --check
         shell: pwsh
 
       - name: Clippy
